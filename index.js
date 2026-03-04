@@ -2,17 +2,27 @@ const express = require("express");
 const app = express();
 const port = 3001;
 
-// DB [superbase 연동]
+// 환경변수 로드
+require("dotenv").config();
+
+// DB [supabase 연동] - 민감 정보는 .env에서 읽어오기
 const { createClient } = require("@supabase/supabase-js");
-const KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cHh4ZnNzbXBvaGhrZndicXR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTYzNjg4MTcsImV4cCI6MjA3MTk0NDgxN30.zOmYg0vFpi8af-6DmNUXaRoKKPRELvESOUAWymzsYHY";
-const URL = "https://cupxxfssmpohhkfwbqtu.supabase.co";
+const URL = process.env.SUPABASE_URL;
+const KEY = process.env.SUPABASE_KEY;
+
+if (!URL || !KEY) {
+  console.error(
+    "Missing SUPABASE_URL or SUPABASE_KEY in environment. See server/.env.example",
+  );
+  process.exit(1);
+}
+
 const supabase = createClient(URL, KEY);
 
 // CORS 에러 해결
 const cors = require("cors");
 const corsOptions = {
-  origin: ["http://localhost:3000"], // 내가 허락해줄 도메인
+  origin: ["http://localhost:3000", "https://itescaperoom.vercel.app"], // 내가 허락해줄 도메인
   methods: "GET,HEAD,PUT,PATCH,POST,DELETE", // Allowed HTTP methods
   credentials: true, // Allow sending cookies/authorization headers
   allowedHeaders: ["Content-Type"], // Allowed request headers
@@ -32,15 +42,31 @@ app.get("/reserve", async (req, res) => {
 
 app.post("/reserve", async (req, res) => {
   const { id, date, time, name, phone, participants } = req.body;
-  const { statusText } = await supabase.from("Rooms").insert({
-    roomid: id,
-    date,
-    time: time + ":00",
-    name,
-    phone,
-    participants,
-  });
-  res.json({ msg: statusText });
+  try {
+    const { data, error, status, statusText } = await supabase
+      .from("Rooms")
+      .insert({
+        roomid: id,
+        date,
+        time: time + ":00",
+        name,
+        phone,
+        participants,
+      });
+
+    if (error) {
+      console.error("Supabase insert error:", error);
+      return res
+        .status(500)
+        .json({ msg: "Error", error: error.message || error });
+    }
+
+    console.log("Insert successful:", status, statusText);
+    return res.status(201).json({ msg: "Created", data });
+  } catch (err) {
+    console.error("Unexpected error in /reserve:", err);
+    return res.status(500).json({ msg: "Error", error: err.message || err });
+  }
 });
 
 app.listen(port, () => {
